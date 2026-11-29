@@ -1,37 +1,33 @@
 import Image from "next/image";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ApiErrorNotice } from "@/components/api-error-notice";
+import { LeagueHeader, LeagueHeaderFallback } from "@/components/league-header";
+import { LeagueTabs, LeagueTabsFallback } from "@/components/league-tabs";
 import {
-  getLeagues,
   getTeams,
   getTransactions,
-  type League,
   type Team,
   type Transaction,
 } from "@/lib/java-api";
-import { isLeagueKey, parseLeagueKey } from "@/lib/league-key";
+import { parseLeagueKey } from "@/lib/league-key";
+import { leagueKeyFrom, type LeagueParams } from "@/lib/league-route";
 
 const RECENT_TRANSACTIONS = 25;
-
-type Params = PageProps<"/leagues/[leagueKey]">["params"];
-
-async function leagueKeyFrom(params: Params): Promise<string> {
-  const { leagueKey } = await params;
-  const decoded = decodeURIComponent(leagueKey);
-  if (!isLeagueKey(decoded)) notFound();
-  return decoded;
-}
 
 // `params` is request-time data with Cache Components, so it is only read inside
 // <Suspense> boundaries; the page shell itself is prerendered.
 export default function LeaguePage(props: PageProps<"/leagues/[leagueKey]">) {
   return (
     <div className="space-y-10">
-      <Suspense fallback={<div className="h-8 w-64 rounded bg-black/5 dark:bg-white/10" />}>
-        <LeagueHeader params={props.params} />
-      </Suspense>
+      <div className="space-y-6">
+        <Suspense fallback={<LeagueHeaderFallback />}>
+          <LeagueHeader params={props.params} />
+        </Suspense>
+        <Suspense fallback={<LeagueTabsFallback active="overview" />}>
+          <LeagueTabs params={props.params} active="overview" />
+        </Suspense>
+      </div>
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Teams</h2>
@@ -50,29 +46,7 @@ export default function LeaguePage(props: PageProps<"/leagues/[leagueKey]">) {
   );
 }
 
-async function LeagueHeader({ params }: { params: Params }) {
-  const leagueKey = await leagueKeyFrom(params);
-  await connection();
-
-  let league: League | undefined;
-  try {
-    league = (await getLeagues()).find((l) => l.leagueKey === leagueKey);
-  } catch (error) {
-    return <ApiErrorNotice what="the league" error={error} />;
-  }
-  if (!league) notFound();
-
-  return (
-    <div>
-      <h1 className="text-2xl font-semibold tracking-tight">{league.leagueName}</h1>
-      <p className="text-sm text-zinc-500">
-        {league.season} season · {league.numberOfTeams} teams · {league.leagueKey}
-      </p>
-    </div>
-  );
-}
-
-async function TeamsTable({ params }: { params: Params }) {
+async function TeamsTable({ params }: { params: LeagueParams }) {
   const leagueKey = await leagueKeyFrom(params);
   await connection();
 
@@ -129,7 +103,7 @@ async function TeamsTable({ params }: { params: Params }) {
   );
 }
 
-async function TransactionsList({ params }: { params: Params }) {
+async function TransactionsList({ params }: { params: LeagueParams }) {
   const leagueKey = await leagueKeyFrom(params);
   await connection();
 

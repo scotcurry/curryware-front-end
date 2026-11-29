@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getLeagues, getTeams, getTransactions, JavaApiError } from "./java-api";
+import {
+  getBestAvailable,
+  getLeagues,
+  getTeams,
+  getTransactions,
+  JavaApiError,
+} from "./java-api";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -62,6 +68,44 @@ describe("java-api", () => {
     const error = await getLeagues().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(JavaApiError);
     expect(error).toMatchObject({ status: 503 });
+  });
+
+  it("keeps the Java API's error message as detail", async () => {
+    respondWith({ error: "Scoring rules for league 470.l.838859 aren't loaded" }, 404);
+    const error = await getBestAvailable(470, 838859).catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      status: 404,
+      detail: "Scoring rules for league 470.l.838859 aren't loaded",
+    });
+  });
+
+  it("leaves detail unset when the error body isn't JSON", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }));
+    const error = await getLeagues().catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 502, detail: undefined });
+  });
+
+  it("sends best-available ids and only the filters that are set", async () => {
+    respondWith({ players: [] });
+    await getBestAvailable(470, 838859);
+    let url = new URL(requestedUrl());
+    expect(url.pathname).toBe("/v1/player_info/get_best_available");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      gameId: "470",
+      leagueId: "838859",
+    });
+
+    fetchMock.mockClear();
+    respondWith({ players: [] });
+    await getBestAvailable(470, 523652, { position: "RB", sort: "per_game", limit: 25 });
+    url = new URL(requestedUrl());
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      gameId: "470",
+      leagueId: "523652",
+      position: "RB",
+      sort: "per_game",
+      limit: "25",
+    });
   });
 
   it("raises JavaApiError when the request itself fails", async () => {

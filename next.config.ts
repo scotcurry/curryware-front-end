@@ -7,8 +7,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   images: {
-    // Team, league and player images come from Yahoo.
+    // Team, league and transaction images come from Yahoo; best-available headshots from NFL.com.
     remotePatterns: [
+      new URL("https://static.www.nfl.com/**"),
       new URL("https://s.yimg.com/**"),
       new URL("https://yahoofantasysports-res.cloudinary.com/**"),
     ],

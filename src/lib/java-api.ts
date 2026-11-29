@@ -50,10 +50,47 @@ export interface Transaction {
   transactionTime: string;
 }
 
+/** One player in /v1/player_info/get_best_available. */
+export interface BestAvailablePlayer {
+  yahooPlayerId: number;
+  fullName: string;
+  position: string;
+  team: string | null;
+  headshotUrl: string | null;
+  totalPoints: number;
+  gamesPlayed: number;
+  pointsPerGame: number;
+}
+
+/** Response of /v1/player_info/get_best_available. */
+export interface BestAvailableResponse {
+  gameId: number;
+  leagueId: number;
+  season: number;
+  /** First and last regular-season week included in the totals. */
+  fromWeek: number;
+  toWeek: number;
+  /** ISO 8601 time the league's available-players list was last loaded. */
+  availableAsOf: string;
+  /** Players Yahoo lists as available, including positions without stats. */
+  availablePlayerCount: number;
+  /** Available QBs, RBs, WRs and TEs that have stats this season. */
+  matchedPlayerCount: number;
+  /** League scoring stat ids the calculation can't count yet. */
+  unscoredStatIds: number[];
+  players: BestAvailablePlayer[];
+}
+
+export const BEST_AVAILABLE_POSITIONS = ["QB", "RB", "WR", "TE"] as const;
+export type BestAvailablePosition = (typeof BEST_AVAILABLE_POSITIONS)[number];
+export type BestAvailableSort = "total" | "per_game";
+
 export class JavaApiError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** The Java API's own `{"error": "..."}` message, when it sent one. */
+    readonly detail?: string,
   ) {
     super(message);
     this.name = "JavaApiError";
@@ -89,6 +126,7 @@ async function getJson<T>(path: string): Promise<T> {
     );
   }
   if (!response.ok) {
+    const detail = await errorDetail(response);
     logger.warn(
       { java_api: { path, status: response.status, duration_ms: elapsedMs() } },
       "Java API returned an error status",
@@ -96,6 +134,7 @@ async function getJson<T>(path: string): Promise<T> {
     throw new JavaApiError(
       `Java API returned ${response.status} for ${path}`,
       response.status,
+      detail,
     );
   }
   const body = (await response.json()) as T;
@@ -104,6 +143,19 @@ async function getJson<T>(path: string): Promise<T> {
     "Java API request succeeded",
   );
   return body;
+}
+
+async function errorDetail(response: Response): Promise<string | undefined> {
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === "object" && "error" in body) {
+      const { error } = body as { error: unknown };
+      return typeof error === "string" ? error : undefined;
+    }
+  } catch {
+    // Not JSON; the status alone describes the failure.
+  }
+  return undefined;
 }
 
 export function getLeagues(): Promise<League[]> {
@@ -126,4 +178,20 @@ export function getTransactions(
     transactionTime: String(Math.floor(sinceUnixSeconds)),
   });
   return getJson<Transaction[]>(`/v1/transactions/get_transactions?${query}`);
+}
+
+/** The league's best available QBs, RBs, WRs and TEs, scored with its own rules. */
+export function getBestAvailable(
+  gameId: number,
+  leagueId: number,
+  options: { position?: BestAvailablePosition; sort?: BestAvailableSort; limit?: number } = {},
+): Promise<BestAvailableResponse> {
+  const query = new URLSearchParams({
+    gameId: String(gameId),
+    leagueId: String(leagueId),
+  });
+  if (options.position) query.set("position", options.position);
+  if (options.sort) query.set("sort", options.sort);
+  if (options.limit) query.set("limit", String(options.limit));
+  return getJson<BestAvailableResponse>(`/v1/player_info/get_best_available?${query}`);
 }

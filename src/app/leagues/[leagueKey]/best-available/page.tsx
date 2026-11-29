@@ -1,0 +1,243 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { ApiErrorNotice } from "@/components/api-error-notice";
+import { LeagueHeader, LeagueHeaderFallback } from "@/components/league-header";
+import { LeagueTabs, LeagueTabsFallback } from "@/components/league-tabs";
+import {
+  type BestAvailableFilters,
+  filtersHref,
+  parseFilters,
+} from "@/lib/best-available-filters";
+import {
+  BEST_AVAILABLE_POSITIONS,
+  type BestAvailableResponse,
+  getBestAvailable,
+  JavaApiError,
+} from "@/lib/java-api";
+import { parseLeagueKey } from "@/lib/league-key";
+import { leagueKeyFrom } from "@/lib/league-route";
+
+export const metadata: Metadata = { title: "Best available" };
+
+type Props = PageProps<"/leagues/[leagueKey]/best-available">;
+
+// `params` and `searchParams` are request-time data, so they are only read inside
+// <Suspense>; the page shell is prerendered.
+export default function BestAvailablePage(props: Props) {
+  return (
+    <div className="space-y-8">
+      <div className="space-y-6">
+        <Suspense fallback={<LeagueHeaderFallback />}>
+          <LeagueHeader params={props.params} />
+        </Suspense>
+        <Suspense fallback={<LeagueTabsFallback active="best-available" />}>
+          <LeagueTabs params={props.params} active="best-available" />
+        </Suspense>
+      </div>
+
+      <Suspense fallback={<p className="text-zinc-500">Loading best available players…</p>}>
+        <BestAvailable params={props.params} searchParams={props.searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function BestAvailable({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
+  const leagueKey = await leagueKeyFrom(params);
+  const filters = parseFilters(await searchParams);
+  await connection();
+
+  const { gameId, leagueId } = parseLeagueKey(leagueKey);
+  let result: BestAvailableResponse;
+  try {
+    result = await getBestAvailable(gameId, leagueId, filters);
+  } catch (error) {
+    if (error instanceof JavaApiError && error.status === 404) {
+      return (
+        <div className="space-y-4">
+          <Filters leagueKey={leagueKey} filters={filters} />
+          <p className="text-zinc-500">
+            {error.detail ?? "Best available players aren't loaded for this league."}
+          </p>
+        </div>
+      );
+    }
+    return <ApiErrorNotice what="best available players" error={error} />;
+  }
+
+  return (
+    <div className="space-y-4">
+      <Filters leagueKey={leagueKey} filters={filters} />
+      <Summary result={result} />
+      {result.players.length === 0 ? (
+        <p className="text-zinc-500">No available players with stats match these filters.</p>
+      ) : (
+        <PlayersTable result={result} sort={filters.sort} />
+      )}
+    </div>
+  );
+}
+
+function Filters({ leagueKey, filters }: { leagueKey: string; filters: BestAvailableFilters }) {
+  const positions = [undefined, ...BEST_AVAILABLE_POSITIONS];
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+      <FilterGroup label="Position">
+        {positions.map((position) => (
+          <FilterLink
+            key={position ?? "all"}
+            href={filtersHref(leagueKey, { ...filters, position })}
+            selected={filters.position === position}
+          >
+            {position ?? "All"}
+          </FilterLink>
+        ))}
+      </FilterGroup>
+      <FilterGroup label="Sort by">
+        <FilterLink
+          href={filtersHref(leagueKey, { ...filters, sort: "total" })}
+          selected={filters.sort === "total"}
+        >
+          Total points
+        </FilterLink>
+        <FilterLink
+          href={filtersHref(leagueKey, { ...filters, sort: "per_game" })}
+          selected={filters.sort === "per_game"}
+        >
+          Per game
+        </FilterLink>
+      </FilterGroup>
+    </div>
+  );
+}
+
+function FilterGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="flex items-center gap-1">
+      <span className="mr-1 text-zinc-500">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function FilterLink({
+  href,
+  selected,
+  children,
+}: {
+  href: string;
+  selected: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={selected ? "true" : undefined}
+      className={`rounded-md px-2.5 py-1 ${
+        selected
+          ? "bg-foreground text-background"
+          : "text-zinc-600 hover:bg-black/[.05] dark:text-zinc-400 dark:hover:bg-white/[.08]"
+      }`}
+    >
+      {children}
+    </Link>
+  );
+}
+
+function Summary({ result }: { result: BestAvailableResponse }) {
+  const asOf = new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "America/New_York",
+  }).format(new Date(result.availableAsOf));
+  const weeks =
+    result.fromWeek === result.toWeek
+      ? `week ${result.toWeek}`
+      : `weeks ${result.fromWeek}–${result.toWeek}`;
+
+  return (
+    <p className="text-sm text-zinc-500">
+      {result.season} {weeks}, scored with this league&apos;s rules ·{" "}
+      {result.matchedPlayerCount} of {result.availablePlayerCount} available players have
+      stats (QB, RB, WR, TE) · waiver list from{" "}
+      <time dateTime={result.availableAsOf}>{asOf}</time>
+    </p>
+  );
+}
+
+const points = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+function PlayersTable({
+  result,
+  sort,
+}: {
+  result: BestAvailableResponse;
+  sort: BestAvailableFilters["sort"];
+}) {
+  const sortedHeader = "font-semibold text-foreground";
+  return (
+    <div className="overflow-x-auto rounded-lg border border-black/10 dark:border-white/15">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-black/[.03] text-zinc-500 dark:bg-white/[.06]">
+          <tr>
+            <th className="w-10 px-3 py-2 text-right font-medium">#</th>
+            <th className="px-3 py-2 font-medium">Player</th>
+            <th className="px-3 py-2 font-medium">Pos</th>
+            <th className="px-3 py-2 font-medium">Team</th>
+            <th className="px-3 py-2 text-right font-medium">Games</th>
+            <th
+              className={`px-3 py-2 text-right font-medium ${sort === "total" ? sortedHeader : ""}`}
+              aria-sort={sort === "total" ? "descending" : undefined}
+            >
+              Points
+            </th>
+            <th
+              className={`px-3 py-2 text-right font-medium ${sort === "per_game" ? sortedHeader : ""}`}
+              aria-sort={sort === "per_game" ? "descending" : undefined}
+            >
+              Per game
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-black/5 dark:divide-white/10">
+          {result.players.map((player, index) => (
+            <tr key={player.yahooPlayerId}>
+              <td className="px-3 py-2 text-right text-zinc-500 tabular-nums">{index + 1}</td>
+              <td className="px-3 py-2">
+                <span className="flex items-center gap-2">
+                  {player.headshotUrl ? (
+                    <Image
+                      src={player.headshotUrl}
+                      alt=""
+                      width={28}
+                      height={28}
+                      className="size-7 rounded-full bg-black/5 object-cover dark:bg-white/10"
+                    />
+                  ) : (
+                    <span className="size-7 rounded-full bg-black/5 dark:bg-white/10" />
+                  )}
+                  <span className="font-medium">{player.fullName}</span>
+                </span>
+              </td>
+              <td className="px-3 py-2">{player.position}</td>
+              <td className="px-3 py-2">{player.team ?? "—"}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{player.gamesPlayed}</td>
+              <td className="px-3 py-2 text-right tabular-nums">
+                {points.format(player.totalPoints)}
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums">
+                {points.format(player.pointsPerGame)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
