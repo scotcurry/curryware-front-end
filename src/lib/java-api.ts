@@ -85,6 +85,48 @@ export const BEST_AVAILABLE_POSITIONS = ["QB", "RB", "WR", "TE"] as const;
 export type BestAvailablePosition = (typeof BEST_AVAILABLE_POSITIONS)[number];
 export type BestAvailableSort = "total" | "per_game";
 
+/** One player in /v1/injury_report/get_out_changes. */
+export interface OutStatusChange {
+  /** ON: newly Out this week; OFF: Out last report, not Out on this one. */
+  direction: OutDirection;
+  /** NFL week of the newer report. */
+  week: number;
+  /** The team's previous week with a final report (skips byes); null for its first. */
+  previousWeek: number | null;
+  gsisId: string;
+  /** Null for kickers and players without a Yahoo id mapping. */
+  yahooPlayerId: number | null;
+  fullName: string;
+  position: string;
+  team: string | null;
+  headshotUrl: string | null;
+  previousStatus: string | null;
+  /** False when the player wasn't on the previous report at all. */
+  onPreviousReport: boolean;
+  currentStatus: string | null;
+  /** False when the player is off this week's report (cleared, IR or released). */
+  onCurrentReport: boolean;
+  injury: string | null;
+  /** ISO 8601 time the hourly sync recorded the newer status, when known. */
+  detectedAt: string | null;
+  /** Null when unknown (no waiver list loaded, or no Yahoo id). */
+  availableInLeague: boolean | null;
+}
+
+/** Response of /v1/injury_report/get_out_changes. */
+export interface OutStatusChangesResponse {
+  gameId: number;
+  leagueId: number;
+  season: number;
+  fromWeek: number;
+  toWeek: number;
+  /** ISO 8601 time the league's waiver list was loaded, or null. */
+  availableAsOf: string | null;
+  changes: OutStatusChange[];
+}
+
+export type OutDirection = "ON" | "OFF";
+
 export class JavaApiError extends Error {
   constructor(
     message: string,
@@ -194,4 +236,18 @@ export function getBestAvailable(
   if (options.sort) query.set("sort", options.sort);
   if (options.limit) query.set("limit", String(options.limit));
   return getJson<BestAvailableResponse>(`/v1/player_info/get_best_available?${query}`);
+}
+
+/** Players who went onto or came off injury-report Out in the latest final report weeks. */
+export function getOutStatusChanges(
+  gameId: number,
+  leagueId: number,
+  options: { weeks?: number } = {},
+): Promise<OutStatusChangesResponse> {
+  const query = new URLSearchParams({
+    gameId: String(gameId),
+    leagueId: String(leagueId),
+  });
+  if (options.weeks) query.set("weeks", String(options.weeks));
+  return getJson<OutStatusChangesResponse>(`/v1/injury_report/get_out_changes?${query}`);
 }
