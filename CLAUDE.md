@@ -41,12 +41,15 @@ podman run --rm -p 3000:3000 --add-host ubuntu-microk8s.curryware.org:98.243.101
   `src/lib/java-api.ts`. It runs server-side only and reads `JAVA_API_BASE_URL`:
   the internal Service `http://curryware-java-api-server-service:8080` in the cluster, the
   public `/java` ingress route locally. Every endpoint is under `/v1/...`.
-- Pages: `/` lists leagues by season. A league has two tabs (`src/components/league-tabs.tsx`;
+- Pages: `/` lists leagues by season. A league has three tabs (`src/components/league-tabs.tsx`;
   each page passes its own `active` tab, so no client hook is needed):
   - `/leagues/[leagueKey]` (Overview): teams and recent transactions.
   - `/leagues/[leagueKey]/best-available`: `/v1/player_info/get_best_available`, with
     `?position=QB|RB|WR|TE` and `?sort=per_game` as plain links (`src/lib/best-available-filters.ts`).
     The Java API's 404 message (e.g. no stats for a 2025 league) is shown as an empty state.
+  - `/leagues/[leagueKey]/injuries`: `/v1/injury_report/get_out_changes` (players who went onto
+    or came off injury-report Out in the last two final report weeks, with waiver availability),
+    grouped by week. `?direction=on|off` filters on the page (`src/lib/injury-filters.ts`).
   API routes: `/api/health` (probes), `/api/throw-error` (Datadog demo).
 
 ## Rules that come from Cache Components (`cacheComponents: true`)

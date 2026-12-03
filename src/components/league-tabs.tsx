@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { leagueKeyFrom, type LeagueParams } from "@/lib/league-route";
 
-export type LeagueTab = "overview" | "best-available";
+export type LeagueTab = "overview" | "best-available" | "injuries";
 
 const TABS: { tab: LeagueTab; label: string; path: string }[] = [
   { tab: "overview", label: "Overview", path: "" },
   { tab: "best-available", label: "Best available", path: "/best-available" },
+  { tab: "injuries", label: "Injuries", path: "/injuries" },
 ];
 
 /**

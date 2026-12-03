@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getBestAvailable,
   getLeagues,
+  getOutStatusChanges,
   getTeams,
   getTransactions,
   JavaApiError,
@@ -106,6 +107,20 @@ describe("java-api", () => {
       sort: "per_game",
       limit: "25",
     });
+  });
+
+  it("sends the league ids and weeks to the Out-changes endpoint", async () => {
+    respondWith({ changes: [] });
+    await getOutStatusChanges(470, 523652);
+    let url = new URL(requestedUrl());
+    expect(url.pathname).toBe("/v1/injury_report/get_out_changes");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ gameId: "470", leagueId: "523652" });
+
+    fetchMock.mockClear();
+    respondWith({ changes: [] });
+    await getOutStatusChanges(470, 523652, { weeks: 3 });
+    url = new URL(requestedUrl());
+    expect(url.searchParams.get("weeks")).toBe("3");
   });
 
   it("raises JavaApiError when the request itself fails", async () => {
