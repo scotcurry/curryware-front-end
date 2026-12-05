@@ -10,26 +10,27 @@ const TABS: { tab: LeagueTab; label: string; path: string }[] = [
 ];
 
 /**
- * Tabs for the league pages. Each page passes its own tab as `active`, so this stays a
- * Server Component (no usePathname). Render inside <Suspense>: it reads `params`.
+ * Tabs for the league pages. Each page passes its own tab as `active` (none on pages that
+ * aren't a tab, such as a player), so this stays a Server Component (no usePathname).
+ * Render inside <Suspense>: it reads `params`.
  */
 export async function LeagueTabs({
   params,
   active,
 }: {
   params: LeagueParams;
-  active: LeagueTab;
+  active?: LeagueTab;
 }) {
   const leagueKey = await leagueKeyFrom(params);
   return <TabBar leagueKey={leagueKey} active={active} />;
 }
 
 /** Fallback while `params` resolves: the same tabs, without links. */
-export function LeagueTabsFallback({ active }: { active: LeagueTab }) {
+export function LeagueTabsFallback({ active }: { active?: LeagueTab }) {
   return <TabBar active={active} />;
 }
 
-function TabBar({ leagueKey, active }: { leagueKey?: string; active: LeagueTab }) {
+function TabBar({ leagueKey, active }: { leagueKey?: string; active?: LeagueTab }) {
   return (
     <nav aria-label="League sections" className="border-b border-black/10 dark:border-white/15">
       <ul className="-mb-px flex gap-6 text-sm">

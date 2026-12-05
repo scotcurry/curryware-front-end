@@ -16,6 +16,7 @@ import {
 } from "@/lib/java-api";
 import { parseLeagueKey } from "@/lib/league-key";
 import { leagueKeyFrom } from "@/lib/league-route";
+import { playerHref } from "@/lib/player-season";
 
 export const metadata: Metadata = { title: "Injuries" };
 
@@ -79,7 +80,10 @@ async function OutChanges({ params, searchParams }: Pick<Props, "params" | "sear
         weeks.map((week) => (
           <section key={week} className="space-y-2">
             <h2 className="text-base font-semibold">Week {week}</h2>
-            <ChangesTable changes={changes.filter((change) => change.week === week)} />
+            <ChangesTable
+              leagueKey={leagueKey}
+              changes={changes.filter((change) => change.week === week)}
+            />
           </section>
         ))
       )}
@@ -161,7 +165,13 @@ function Summary({ result }: { result: OutStatusChangesResponse }) {
   );
 }
 
-function ChangesTable({ changes }: { changes: OutStatusChange[] }) {
+function ChangesTable({
+  leagueKey,
+  changes,
+}: {
+  leagueKey: string;
+  changes: OutStatusChange[];
+}) {
   return (
     <div className="overflow-x-auto rounded-lg border border-black/10 dark:border-white/15">
       <table className="w-full text-left text-sm">
@@ -192,7 +202,14 @@ function ChangesTable({ changes }: { changes: OutStatusChange[] }) {
                   ) : (
                     <span className="size-7 rounded-full bg-black/5 dark:bg-white/10" />
                   )}
-                  <span className="font-medium">{change.fullName}</span>
+                  {/* Every player here is on the injury report, so the season page always exists
+                      (players off the rosters, e.g. released or kickers, show injury history only). */}
+                  <Link
+                    href={playerHref(leagueKey, change.gsisId, "injuries")}
+                    className="font-medium hover:underline"
+                  >
+                    {change.fullName}
+                  </Link>
                 </span>
               </td>
               <td className="px-3 py-2">{change.position}</td>
