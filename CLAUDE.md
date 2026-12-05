@@ -47,6 +47,9 @@ podman run --rm -p 3000:3000 --add-host ubuntu-microk8s.curryware.org:98.243.101
   - `/leagues/[leagueKey]/best-available`: `/v1/player_info/get_best_available`, with
     `?position=QB|RB|WR|TE` and `?sort=per_game` as plain links (`src/lib/best-available-filters.ts`).
     The Java API's 404 message (e.g. no stats for a 2025 league) is shown as an empty state.
+    It always sends `excludeOut=true` (hides players Out on their team's latest final injury
+    report or on IR/reserve; the summary shows how many) and `recentWeeks=3` for the
+    "Last 3 weeks" columns (`RECENT_WEEKS` in the page).
   - `/leagues/[leagueKey]/injuries`: `/v1/injury_report/get_out_changes` (players who went onto
     or came off injury-report Out in the last two final report weeks, with waiver availability),
     grouped by week. `?direction=on|off` filters on the page (`src/lib/injury-filters.ts`).

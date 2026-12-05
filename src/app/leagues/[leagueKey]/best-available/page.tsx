@@ -22,6 +22,9 @@ import { leagueKeyFrom } from "@/lib/league-route";
 
 export const metadata: Metadata = { title: "Best available" };
 
+/** Weeks in the "Last N weeks" columns. */
+const RECENT_WEEKS = 3;
+
 type Props = PageProps<"/leagues/[leagueKey]/best-available">;
 
 // `params` and `searchParams` are request-time data, so they are only read inside
@@ -38,14 +41,24 @@ export default function BestAvailablePage(props: Props) {
         </Suspense>
       </div>
 
-      <Suspense fallback={<p className="text-zinc-500">Loading best available players…</p>}>
-        <BestAvailable params={props.params} searchParams={props.searchParams} />
+      <Suspense
+        fallback={
+          <p className="text-zinc-500">Loading best available players…</p>
+        }
+      >
+        <BestAvailable
+          params={props.params}
+          searchParams={props.searchParams}
+        />
       </Suspense>
     </div>
   );
 }
 
-async function BestAvailable({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
+async function BestAvailable({
+  params,
+  searchParams,
+}: Pick<Props, "params" | "searchParams">) {
   const leagueKey = await leagueKeyFrom(params);
   const filters = parseFilters(await searchParams);
   await connection();
@@ -53,14 +66,19 @@ async function BestAvailable({ params, searchParams }: Pick<Props, "params" | "s
   const { gameId, leagueId } = parseLeagueKey(leagueKey);
   let result: BestAvailableResponse;
   try {
-    result = await getBestAvailable(gameId, leagueId, filters);
+    result = await getBestAvailable(gameId, leagueId, {
+      ...filters,
+      recentWeeks: RECENT_WEEKS,
+      excludeOut: true,
+    });
   } catch (error) {
     if (error instanceof JavaApiError && error.status === 404) {
       return (
         <div className="space-y-4">
           <Filters leagueKey={leagueKey} filters={filters} />
           <p className="text-zinc-500">
-            {error.detail ?? "Best available players aren't loaded for this league."}
+            {error.detail ??
+              "Best available players aren't loaded for this league."}
           </p>
         </div>
       );
@@ -73,7 +91,10 @@ async function BestAvailable({ params, searchParams }: Pick<Props, "params" | "s
       <Filters leagueKey={leagueKey} filters={filters} />
       <Summary result={result} />
       {result.players.length === 0 ? (
-        <p className="text-zinc-500">No available players with stats match these filters.</p>
+        <p className="text-zinc-500">
+          No available players with stats match these filters, leaving out
+          players who are Out.
+        </p>
       ) : (
         <PlayersTable result={result} sort={filters.sort} />
       )}
@@ -81,7 +102,13 @@ async function BestAvailable({ params, searchParams }: Pick<Props, "params" | "s
   );
 }
 
-function Filters({ leagueKey, filters }: { leagueKey: string; filters: BestAvailableFilters }) {
+function Filters({
+  leagueKey,
+  filters,
+}: {
+  leagueKey: string;
+  filters: BestAvailableFilters;
+}) {
   const positions = [undefined, ...BEST_AVAILABLE_POSITIONS];
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -114,7 +141,13 @@ function Filters({ leagueKey, filters }: { leagueKey: string; filters: BestAvail
   );
 }
 
-function FilterGroup({ label, children }: { label: string; children: React.ReactNode }) {
+function FilterGroup({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div role="group" aria-label={label} className="flex items-center gap-1">
       <span className="mr-1 text-zinc-500">{label}</span>
@@ -161,9 +194,17 @@ function Summary({ result }: { result: BestAvailableResponse }) {
   return (
     <p className="text-sm text-zinc-500">
       {result.season} {weeks}, scored with this league&apos;s rules ·{" "}
-      {result.matchedPlayerCount} of {result.availablePlayerCount} available players have
-      stats (QB, RB, WR, TE) · waiver list from{" "}
-      <time dateTime={result.availableAsOf}>{asOf}</time>
+      {result.matchedPlayerCount} of {result.availablePlayerCount} available
+      players have stats (QB, RB, WR, TE)
+      {result.outPlayersExcluded && result.outPlayerCount > 0 && (
+        <>
+          {" "}
+          · {result.outPlayerCount}{" "}
+          {result.outPlayerCount === 1 ? "player" : "players"} Out or on IR not
+          shown
+        </>
+      )}{" "}
+      · waiver list from <time dateTime={result.availableAsOf}>{asOf}</time>
     </p>
   );
 }
@@ -181,16 +222,43 @@ function PlayersTable({
   sort: BestAvailableFilters["sort"];
 }) {
   const sortedHeader = "font-semibold text-foreground";
+  const recentWeeks =
+    result.recentFromWeek === result.toWeek
+      ? `Week ${result.toWeek}`
+      : `Weeks ${result.recentFromWeek}–${result.toWeek}`;
+  const groupStart = "border-l border-black/10 dark:border-white/15";
   return (
     <div className="overflow-x-auto rounded-lg border border-black/10 dark:border-white/15">
       <table className="w-full text-left text-sm">
         <thead className="bg-black/[.03] text-zinc-500 dark:bg-white/[.06]">
           <tr>
+            <th colSpan={4} />
+            <th
+              colSpan={3}
+              scope="colgroup"
+              className={`px-3 pt-2 text-center font-medium ${groupStart}`}
+            >
+              Season
+            </th>
+            <th
+              colSpan={3}
+              scope="colgroup"
+              className={`px-3 pt-2 text-center font-medium ${groupStart}`}
+            >
+              Last {RECENT_WEEKS} weeks{" "}
+              <span className="font-normal whitespace-nowrap">
+                ({recentWeeks})
+              </span>
+            </th>
+          </tr>
+          <tr>
             <th className="w-10 px-3 py-2 text-right font-medium">#</th>
             <th className="px-3 py-2 font-medium">Player</th>
             <th className="px-3 py-2 font-medium">Pos</th>
             <th className="px-3 py-2 font-medium">Team</th>
-            <th className="px-3 py-2 text-right font-medium">Games</th>
+            <th className={`px-3 py-2 text-right font-medium ${groupStart}`}>
+              Games
+            </th>
             <th
               className={`px-3 py-2 text-right font-medium ${sort === "total" ? sortedHeader : ""}`}
               aria-sort={sort === "total" ? "descending" : undefined}
@@ -203,12 +271,19 @@ function PlayersTable({
             >
               Per game
             </th>
+            <th className={`px-3 py-2 text-right font-medium ${groupStart}`}>
+              Games
+            </th>
+            <th className="px-3 py-2 text-right font-medium">Points</th>
+            <th className="px-3 py-2 text-right font-medium">Per game</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-black/5 dark:divide-white/10">
           {result.players.map((player, index) => (
             <tr key={player.yahooPlayerId}>
-              <td className="px-3 py-2 text-right text-zinc-500 tabular-nums">{index + 1}</td>
+              <td className="px-3 py-2 text-right text-zinc-500 tabular-nums">
+                {index + 1}
+              </td>
               <td className="px-3 py-2">
                 <span className="flex items-center gap-2">
                   {player.headshotUrl ? (
@@ -227,12 +302,25 @@ function PlayersTable({
               </td>
               <td className="px-3 py-2">{player.position}</td>
               <td className="px-3 py-2">{player.team ?? "—"}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{player.gamesPlayed}</td>
+              <td className={`px-3 py-2 text-right tabular-nums ${groupStart}`}>
+                {player.gamesPlayed}
+              </td>
               <td className="px-3 py-2 text-right tabular-nums">
                 {points.format(player.totalPoints)}
               </td>
               <td className="px-3 py-2 text-right tabular-nums">
                 {points.format(player.pointsPerGame)}
+              </td>
+              <td className={`px-3 py-2 text-right tabular-nums ${groupStart}`}>
+                {player.recentGamesPlayed}
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums">
+                {points.format(player.recentPoints)}
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums">
+                {player.recentPointsPerGame === null
+                  ? "—"
+                  : points.format(player.recentPointsPerGame)}
               </td>
             </tr>
           ))}

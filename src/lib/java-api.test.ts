@@ -38,7 +38,9 @@ describe("java-api", () => {
   it("calls the /v1 endpoints under JAVA_API_BASE_URL (trailing slash trimmed)", async () => {
     respondWith([]);
     await getLeagues();
-    expect(requestedUrl()).toBe("http://java.test:8080/v1/game_info/get_game_info");
+    expect(requestedUrl()).toBe(
+      "http://java.test:8080/v1/game_info/get_game_info",
+    );
   });
 
   it("encodes the league key in the teams path", async () => {
@@ -72,7 +74,10 @@ describe("java-api", () => {
   });
 
   it("keeps the Java API's error message as detail", async () => {
-    respondWith({ error: "Scoring rules for league 470.l.838859 aren't loaded" }, 404);
+    respondWith(
+      { error: "Scoring rules for league 470.l.838859 aren't loaded" },
+      404,
+    );
     const error = await getBestAvailable(470, 838859).catch((e: unknown) => e);
     expect(error).toMatchObject({
       status: 404,
@@ -81,7 +86,9 @@ describe("java-api", () => {
   });
 
   it("leaves detail unset when the error body isn't JSON", async () => {
-    fetchMock.mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }));
+    fetchMock.mockResolvedValueOnce(
+      new Response("Bad Gateway", { status: 502 }),
+    );
     const error = await getLeagues().catch((e: unknown) => e);
     expect(error).toMatchObject({ status: 502, detail: undefined });
   });
@@ -98,7 +105,13 @@ describe("java-api", () => {
 
     fetchMock.mockClear();
     respondWith({ players: [] });
-    await getBestAvailable(470, 523652, { position: "RB", sort: "per_game", limit: 25 });
+    await getBestAvailable(470, 523652, {
+      position: "RB",
+      sort: "per_game",
+      limit: 25,
+      recentWeeks: 3,
+      excludeOut: true,
+    });
     url = new URL(requestedUrl());
     expect(Object.fromEntries(url.searchParams)).toEqual({
       gameId: "470",
@@ -106,6 +119,8 @@ describe("java-api", () => {
       position: "RB",
       sort: "per_game",
       limit: "25",
+      recentWeeks: "3",
+      excludeOut: "true",
     });
   });
 
@@ -114,7 +129,10 @@ describe("java-api", () => {
     await getOutStatusChanges(470, 523652);
     let url = new URL(requestedUrl());
     expect(url.pathname).toBe("/v1/injury_report/get_out_changes");
-    expect(Object.fromEntries(url.searchParams)).toEqual({ gameId: "470", leagueId: "523652" });
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      gameId: "470",
+      leagueId: "523652",
+    });
 
     fetchMock.mockClear();
     respondWith({ changes: [] });
