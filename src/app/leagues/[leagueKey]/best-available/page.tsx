@@ -19,6 +19,7 @@ import {
 } from "@/lib/java-api";
 import { parseLeagueKey } from "@/lib/league-key";
 import { leagueKeyFrom } from "@/lib/league-route";
+import { playerHref } from "@/lib/player-season";
 
 export const metadata: Metadata = { title: "Best available" };
 
@@ -96,7 +97,11 @@ async function BestAvailable({
           players who are Out.
         </p>
       ) : (
-        <PlayersTable result={result} sort={filters.sort} />
+        <PlayersTable
+          leagueKey={leagueKey}
+          result={result}
+          sort={filters.sort}
+        />
       )}
     </div>
   );
@@ -215,9 +220,11 @@ const points = new Intl.NumberFormat("en-US", {
 });
 
 function PlayersTable({
+  leagueKey,
   result,
   sort,
 }: {
+  leagueKey: string;
   result: BestAvailableResponse;
   sort: BestAvailableFilters["sort"];
 }) {
@@ -297,7 +304,21 @@ function PlayersTable({
                   ) : (
                     <span className="size-7 rounded-full bg-black/5 dark:bg-white/10" />
                   )}
-                  <span className="font-medium">{player.fullName}</span>
+                  {/* Older Java API builds don't send gsisId; show the plain name then. */}
+                  {player.gsisId ? (
+                    <Link
+                      href={playerHref(
+                        leagueKey,
+                        player.gsisId,
+                        "best-available",
+                      )}
+                      className="font-medium hover:underline"
+                    >
+                      {player.fullName}
+                    </Link>
+                  ) : (
+                    <span className="font-medium">{player.fullName}</span>
+                  )}
                 </span>
               </td>
               <td className="px-3 py-2">{player.position}</td>

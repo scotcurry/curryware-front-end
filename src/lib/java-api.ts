@@ -52,6 +52,8 @@ export interface Transaction {
 
 /** One player in /v1/player_info/get_best_available. */
 export interface BestAvailablePlayer {
+  /** nflverse GSIS id, the key for getPlayerSeason. Missing from Java API builds before it was added. */
+  gsisId?: string;
   yahooPlayerId: number;
   fullName: string;
   position: string;
@@ -137,6 +139,78 @@ export interface OutStatusChangesResponse {
 }
 
 export type OutDirection = "ON" | "OFF";
+
+/**
+ * PLAYED: the player has stats for the week. DID_NOT_PLAY: the team played without the player.
+ * BYE: the team had no game. NOT_PLAYED_YET: the latest week with stats or later, no game yet.
+ * UNKNOWN: the team played, but the player isn't on a loaded roster, so there are no stats to tell.
+ */
+export type GameStatus = "PLAYED" | "DID_NOT_PLAY" | "BYE" | "NOT_PLAYED_YET" | "UNKNOWN";
+
+/** One regular-season week in /v1/player_info/get_player_season. */
+export interface PlayerWeek {
+  week: number;
+  team: string | null;
+  /** Null on a bye or before the team has played. */
+  opponent: string | null;
+  gameStatus: GameStatus;
+  /** League fantasy points; null unless the player played and the league's scoring is loaded. */
+  points: number | null;
+  // Box score, null unless the player played.
+  completions: number | null;
+  attempts: number | null;
+  passingYards: number | null;
+  passingTds: number | null;
+  interceptions: number | null;
+  carries: number | null;
+  rushingYards: number | null;
+  rushingTds: number | null;
+  receptions: number | null;
+  targets: number | null;
+  receivingYards: number | null;
+  receivingTds: number | null;
+  fumblesLost: number | null;
+  onInjuryReport: boolean;
+  /** Questionable, Doubtful or Out; only set on the team's final report of the week. */
+  reportStatus: string | null;
+  injury: string | null;
+  practiceStatus: string | null;
+  /** reportStatus is Out. */
+  out: boolean;
+}
+
+/** Response of /v1/player_info/get_player_season. */
+export interface PlayerSeasonResponse {
+  gameId: number;
+  leagueId: number;
+  season: number;
+  gsisId: string;
+  yahooPlayerId: number | null;
+  fullName: string;
+  position: string;
+  team: string | null;
+  headshotUrl: string | null;
+  /** Current nflverse roster status, e.g. ACT, RES, INA. */
+  rosterStatus: string | null;
+  /** On a reserve list such as IR now (rosterStatus RES). */
+  onReserve: boolean;
+  /**
+   * False when the player isn't on a loaded nflverse roster (released, or a kicker): name and
+   * team come from the injury report, and no stats are loaded.
+   */
+  onRoster: boolean;
+  latestStatsWeek: number | null;
+  /** False when the league's scoring rules aren't loaded (points are null). */
+  scoringLoaded: boolean;
+  gamesPlayed: number;
+  totalPoints: number | null;
+  pointsPerGame: number | null;
+  /** Weeks the team played without the player. */
+  gamesMissed: number;
+  /** Weeks the player was Out on the team's final injury report. */
+  outWeeks: number[];
+  weeks: PlayerWeek[];
+}
 
 export class JavaApiError extends Error {
   constructor(
@@ -278,5 +352,21 @@ export function getOutStatusChanges(
   if (options.weeks) query.set("weeks", String(options.weeks));
   return getJson<OutStatusChangesResponse>(
     `/v1/injury_report/get_out_changes?${query}`,
+  );
+}
+
+/** One player's regular season in a league, week by week, including injury report status. */
+export function getPlayerSeason(
+  gameId: number,
+  leagueId: number,
+  gsisId: string,
+): Promise<PlayerSeasonResponse> {
+  const query = new URLSearchParams({
+    gameId: String(gameId),
+    leagueId: String(leagueId),
+    gsisId,
+  });
+  return getJson<PlayerSeasonResponse>(
+    `/v1/player_info/get_player_season?${query}`,
   );
 }

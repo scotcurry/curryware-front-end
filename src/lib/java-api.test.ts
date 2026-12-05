@@ -3,6 +3,7 @@ import {
   getBestAvailable,
   getLeagues,
   getOutStatusChanges,
+  getPlayerSeason,
   getTeams,
   getTransactions,
   JavaApiError,
@@ -139,6 +140,16 @@ describe("java-api", () => {
     await getOutStatusChanges(470, 523652, { weeks: 3 });
     url = new URL(requestedUrl());
     expect(url.searchParams.get("weeks")).toBe("3");
+  });
+
+  it("sends the league ids and GSIS id to the player-season endpoint", async () => {
+    respondWith({ weeks: [] });
+    await getPlayerSeason(470, 523652, "00-0036355");
+    const url = new URL(requestedUrl());
+    expect(url.pathname).toBe("/v1/player_info/get_player_season");
+    expect(url.searchParams.get("gameId")).toBe("470");
+    expect(url.searchParams.get("leagueId")).toBe("523652");
+    expect(url.searchParams.get("gsisId")).toBe("00-0036355");
   });
 
   it("raises JavaApiError when the request itself fails", async () => {

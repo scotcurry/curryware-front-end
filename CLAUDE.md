@@ -53,6 +53,14 @@ podman run --rm -p 3000:3000 --add-host ubuntu-microk8s.curryware.org:98.243.101
   - `/leagues/[leagueKey]/injuries`: `/v1/injury_report/get_out_changes` (players who went onto
     or came off injury-report Out in the last two final report weeks, with waiver availability),
     grouped by week. `?direction=on|off` filters on the page (`src/lib/injury-filters.ts`).
+  - `/leagues/[leagueKey]/players/[gsisId]` (not a tab): `/v1/player_info/get_player_season`.
+    Player names on Best available and Injuries link here (`playerHref` in
+    `src/lib/player-season.ts`) with `?from=<tab>`, which highlights that tab and adds a back
+    link. Shows a week-by-week table (game status, injury report, league points, box score by
+    position), and a note listing the weeks the player was Out, games missed, and current IR.
+    Keyed by nflverse GSIS id, not Yahoo id. Players off the nflverse rosters (released, kickers)
+    have `onRoster=false`: the page says no stats are loaded and shows the injury history only.
+    Best available shows a plain name when an older Java API build doesn't send `gsisId`.
   API routes: `/api/health` (probes), `/api/throw-error` (Datadog demo).
 
 ## Rules that come from Cache Components (`cacheComponents: true`)
