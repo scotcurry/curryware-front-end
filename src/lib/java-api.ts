@@ -60,6 +60,11 @@ export interface BestAvailablePlayer {
   totalPoints: number;
   gamesPlayed: number;
   pointsPerGame: number;
+  /** Points, games and points per game in recentFromWeek–toWeek. */
+  recentPoints: number;
+  recentGamesPlayed: number;
+  /** null when the player has no games in the recent window. */
+  recentPointsPerGame: number | null;
 }
 
 /** Response of /v1/player_info/get_best_available. */
@@ -70,12 +75,18 @@ export interface BestAvailableResponse {
   /** First and last regular-season week included in the totals. */
   fromWeek: number;
   toWeek: number;
+  /** First week of each player's recent* fields (the recent window also ends at toWeek). */
+  recentFromWeek: number;
   /** ISO 8601 time the league's available-players list was last loaded. */
   availableAsOf: string;
   /** Players Yahoo lists as available, including positions without stats. */
   availablePlayerCount: number;
   /** Available QBs, RBs, WRs and TEs that have stats this season. */
   matchedPlayerCount: number;
+  /** Available players (for the position filter) who are Out or on a reserve list such as IR. */
+  outPlayerCount: number;
+  /** Whether those Out players were left out of players. */
+  outPlayersExcluded: boolean;
   /** League scoring stat ids the calculation can't count yet. */
   unscoredStatIds: number[];
   players: BestAvailablePlayer[];
@@ -160,7 +171,10 @@ async function getJson<T>(path: string): Promise<T> {
     });
   } catch (error) {
     logger.warn(
-      { ...errorAttributes(error), java_api: { path, duration_ms: elapsedMs() } },
+      {
+        ...errorAttributes(error),
+        java_api: { path, duration_ms: elapsedMs() },
+      },
       "Java API request failed",
     );
     throw new JavaApiError(
@@ -226,7 +240,15 @@ export function getTransactions(
 export function getBestAvailable(
   gameId: number,
   leagueId: number,
-  options: { position?: BestAvailablePosition; sort?: BestAvailableSort; limit?: number } = {},
+  options: {
+    position?: BestAvailablePosition;
+    sort?: BestAvailableSort;
+    limit?: number;
+    /** Weeks in each player's recent* fields (the API defaults to 3). */
+    recentWeeks?: number;
+    /** Leave out players who are Out or on a reserve list. */
+    excludeOut?: boolean;
+  } = {},
 ): Promise<BestAvailableResponse> {
   const query = new URLSearchParams({
     gameId: String(gameId),
@@ -235,7 +257,12 @@ export function getBestAvailable(
   if (options.position) query.set("position", options.position);
   if (options.sort) query.set("sort", options.sort);
   if (options.limit) query.set("limit", String(options.limit));
-  return getJson<BestAvailableResponse>(`/v1/player_info/get_best_available?${query}`);
+  if (options.recentWeeks)
+    query.set("recentWeeks", String(options.recentWeeks));
+  if (options.excludeOut) query.set("excludeOut", "true");
+  return getJson<BestAvailableResponse>(
+    `/v1/player_info/get_best_available?${query}`,
+  );
 }
 
 /** Players who went onto or came off injury-report Out in the latest final report weeks. */
@@ -249,5 +276,7 @@ export function getOutStatusChanges(
     leagueId: String(leagueId),
   });
   if (options.weeks) query.set("weeks", String(options.weeks));
-  return getJson<OutStatusChangesResponse>(`/v1/injury_report/get_out_changes?${query}`);
+  return getJson<OutStatusChangesResponse>(
+    `/v1/injury_report/get_out_changes?${query}`,
+  );
 }
