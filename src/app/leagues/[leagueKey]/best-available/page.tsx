@@ -319,8 +319,10 @@ function TrendingSummary({ result }: { result: TrendingAvailableResponse }) {
       {result.season} through week {result.latestWeek}, scored with this
       league&apos;s rules · each player&apos;s last game and last{" "}
       {result.recentGames} games played, with the change from their season
-      average (weeks they didn&apos;t play are skipped) · at least{" "}
-      {result.minGames} games and a game since week {result.activeFromWeek}
+      average (weeks they didn&apos;t play are skipped) · unusual weeks are{" "}
+      {result.unusualZScore}+ standard deviations from their season average · at
+      least {result.minGames} games and a game since week{" "}
+      {result.activeFromWeek}
       {result.outPlayersExcluded && result.outPlayerCount > 0 && (
         <>
           {" "}

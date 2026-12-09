@@ -3,8 +3,9 @@ import type {
   TrendingAvailableResponse,
   TrendingPlayer,
   TrendingSort,
+  UnusualWeek,
 } from "@/lib/java-api";
-import { usageFor } from "@/lib/trending";
+import { formatStandardDeviations, usageFor } from "@/lib/trending";
 
 const points = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
@@ -56,7 +57,7 @@ export function TrendingTable({
           <tr>
             <th colSpan={5} />
             <th
-              colSpan={3}
+              colSpan={5}
               scope="colgroup"
               className={`px-3 pt-2 text-center font-medium ${groupStart}`}
             >
@@ -80,8 +81,20 @@ export function TrendingTable({
             <th className="px-3 py-2 font-medium">Team</th>
             <th className="px-3 py-2 text-right font-medium">Games</th>
             {header(null, "Season", groupStart)}
+            <th
+              className="px-3 py-2 text-right font-medium whitespace-nowrap"
+              title="Standard deviation of points per game played"
+            >
+              Std dev
+            </th>
             {header("points_1", "Last game")}
             {header("points_3", `Last ${result.recentGames}`)}
+            <th
+              className="px-3 py-2 font-medium whitespace-nowrap"
+              title={`Games ${result.unusualZScore} or more standard deviations from the season average`}
+            >
+              Unusual weeks
+            </th>
             <th className={`px-3 py-2 font-medium ${groupStart}`}>Stat</th>
             {header(null, "Season")}
             {header("usage_1", "Last game")}
@@ -138,6 +151,11 @@ function TrendingRow({
       <td className={`${cell} ${groupStart}`}>
         {points.format(player.seasonPointsPerGame)}
       </td>
+      <td className={`${cell} text-zinc-500`}>
+        {player.seasonPointsStdDev === null
+          ? "—"
+          : points.format(player.seasonPointsStdDev)}
+      </td>
       <td className={cell}>
         <TrendValue
           value={points.format(player.lastGamePoints)}
@@ -153,6 +171,9 @@ function TrendingRow({
           format={pointsDelta}
           weeks={recentWeeks}
         />
+      </td>
+      <td className="px-3 py-2">
+        <UnusualWeeks weeks={player.unusualWeeks} />
       </td>
       {usageStats ? (
         <>
@@ -184,6 +205,31 @@ function TrendingRow({
         </>
       )}
     </tr>
+  );
+}
+
+/** Each unusual game: week, points, and standard deviations from the season average. */
+function UnusualWeeks({ weeks }: { weeks: UnusualWeek[] }) {
+  if (weeks.length === 0) {
+    return <span className="text-zinc-400">—</span>;
+  }
+  return (
+    <ul className="flex flex-col gap-0.5 text-xs whitespace-nowrap">
+      {weeks.map((week) => (
+        <li key={week.week} className="tabular-nums">
+          wk {week.week}: {points.format(week.points)}{" "}
+          <span
+            className={
+              week.standardDeviations > 0
+                ? "text-emerald-700 dark:text-emerald-400"
+                : "text-rose-700 dark:text-rose-400"
+            }
+          >
+            {formatStandardDeviations(week.standardDeviations)}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

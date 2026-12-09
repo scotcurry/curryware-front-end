@@ -98,6 +98,14 @@ export const BEST_AVAILABLE_POSITIONS = ["QB", "RB", "WR", "TE"] as const;
 export type BestAvailablePosition = (typeof BEST_AVAILABLE_POSITIONS)[number];
 export type BestAvailableSort = "total" | "per_game";
 
+/** A game whose points were unusually high or low for the player. */
+export interface UnusualWeek {
+  week: number;
+  points: number;
+  /** Standard deviations from the season average: positive above it, negative below. */
+  standardDeviations: number;
+}
+
 /** carries for RBs, targets for WRs and TEs; null for QBs. */
 export type UsageStat = "CARRIES" | "TARGETS";
 
@@ -117,6 +125,10 @@ export interface TrendingPlayer {
   seasonPointsPerGame: number;
   seasonCarriesPerGame: number;
   seasonTargetsPerGame: number;
+  /** Sample standard deviation of points per game played; null with one game. */
+  seasonPointsStdDev: number | null;
+  /** Games unusualZScore or more standard deviations from the season average, in week order. */
+  unusualWeeks: UnusualWeek[];
   lastGameWeek: number;
   lastGamePoints: number;
   lastGameCarries: number;
@@ -149,6 +161,8 @@ export interface TrendingAvailableResponse {
   activeFromWeek: number;
   /** Games in the *3 window. */
   recentGames: number;
+  /** Standard deviations from the season average that make a game unusual (2.0). */
+  unusualZScore: number;
   /** Players with fewer games this season are left out. */
   minGames: number;
   availableAsOf: string;
