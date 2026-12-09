@@ -39,3 +39,14 @@ export const TRENDING_SORT_LABELS: Record<TrendingSort, string> = {
   usage_3: "Usage, last 3",
   usage_1: "Usage, last game",
 };
+
+const sd = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: "exceptZero",
+});
+
+/** Standard deviations from the season average, signed: "+2.4 sd", "-2.0 sd". */
+export function formatStandardDeviations(value: number): string {
+  return `${sd.format(value)} sd`;
+}

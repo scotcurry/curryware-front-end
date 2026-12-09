@@ -56,6 +56,8 @@ podman run --rm -p 3000:3000 --add-host ubuntu-microk8s.curryware.org:98.243.101
     for WRs/TEs, from `usageFor` in `src/lib/trending.ts`). Its sorts are
     `points_3|points_1|usage_3|usage_1`; `sort` is parsed per view, and switching views keeps
     the position and resets the sort (`withView`).
+    The points group also shows the season standard deviation and "Unusual weeks": games 2+
+    standard deviations above (green) or below (red) the player's season average, from the API.
   - `/leagues/[leagueKey]/injuries`: `/v1/injury_report/get_out_changes` (players who went onto
     or came off injury-report Out in the last two final report weeks, with waiver availability),
     grouped by week. `?direction=on|off` filters on the page (`src/lib/injury-filters.ts`).
