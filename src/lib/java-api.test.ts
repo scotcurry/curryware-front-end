@@ -6,6 +6,7 @@ import {
   getPlayerSeason,
   getTeams,
   getTransactions,
+  getTrendingAvailable,
   JavaApiError,
 } from "./java-api";
 
@@ -122,6 +123,37 @@ describe("java-api", () => {
       limit: "25",
       recentWeeks: "3",
       excludeOut: "true",
+    });
+  });
+
+  it("sends trending ids and only the filters that are set", async () => {
+    respondWith({ players: [] });
+    await getTrendingAvailable(470, 838859);
+    let url = new URL(requestedUrl());
+    expect(url.pathname).toBe("/v1/player_info/get_trending_available");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      gameId: "470",
+      leagueId: "838859",
+    });
+
+    fetchMock.mockClear();
+    respondWith({ players: [] });
+    await getTrendingAvailable(470, 523652, {
+      position: "WR",
+      sort: "usage_1",
+      limit: 25,
+      excludeOut: true,
+      minGames: 3,
+    });
+    url = new URL(requestedUrl());
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      gameId: "470",
+      leagueId: "523652",
+      position: "WR",
+      sort: "usage_1",
+      limit: "25",
+      excludeOut: "true",
+      minGames: "3",
     });
   });
 

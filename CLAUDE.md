@@ -50,6 +50,12 @@ podman run --rm -p 3000:3000 --add-host ubuntu-microk8s.curryware.org:98.243.101
     It always sends `excludeOut=true` (hides players Out on their team's latest final injury
     report or on IR/reserve; the summary shows how many) and `recentWeeks=3` for the
     "Last 3 weeks" columns (`RECENT_WEEKS` in the page).
+    `?view=trending` switches to the Trending view (`/v1/player_info/get_trending_available`,
+    `src/components/trending-table.tsx`): each player's last game and last 3 games *played*
+    against their season per-game average, for points and for usage (carries for RBs, targets
+    for WRs/TEs, from `usageFor` in `src/lib/trending.ts`). Its sorts are
+    `points_3|points_1|usage_3|usage_1`; `sort` is parsed per view, and switching views keeps
+    the position and resets the sort (`withView`).
   - `/leagues/[leagueKey]/injuries`: `/v1/injury_report/get_out_changes` (players who went onto
     or came off injury-report Out in the last two final report weeks, with waiver availability),
     grouped by week. `?direction=on|off` filters on the page (`src/lib/injury-filters.ts`).

@@ -1,25 +1,31 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ApiErrorNotice } from "@/components/api-error-notice";
 import { LeagueHeader, LeagueHeaderFallback } from "@/components/league-header";
 import { LeagueTabs, LeagueTabsFallback } from "@/components/league-tabs";
+import { PlayerCell } from "@/components/player-cell";
+import { TrendingTable } from "@/components/trending-table";
 import {
   type BestAvailableFilters,
   filtersHref,
   parseFilters,
+  withView,
 } from "@/lib/best-available-filters";
 import {
   BEST_AVAILABLE_POSITIONS,
   type BestAvailableResponse,
+  type BestAvailableSort,
   getBestAvailable,
+  getTrendingAvailable,
   JavaApiError,
+  TRENDING_SORTS,
+  type TrendingAvailableResponse,
 } from "@/lib/java-api";
 import { parseLeagueKey } from "@/lib/league-key";
 import { leagueKeyFrom } from "@/lib/league-route";
-import { playerHref } from "@/lib/player-season";
+import { TRENDING_SORT_LABELS } from "@/lib/trending";
 
 export const metadata: Metadata = { title: "Best available" };
 
@@ -65,10 +71,21 @@ async function BestAvailable({
   await connection();
 
   const { gameId, leagueId } = parseLeagueKey(leagueKey);
+  if (filters.view === "trending") {
+    return (
+      <Trending
+        leagueKey={leagueKey}
+        gameId={gameId}
+        leagueId={leagueId}
+        filters={filters}
+      />
+    );
+  }
   let result: BestAvailableResponse;
   try {
     result = await getBestAvailable(gameId, leagueId, {
-      ...filters,
+      position: filters.position,
+      sort: filters.sort,
       recentWeeks: RECENT_WEEKS,
       excludeOut: true,
     });
@@ -107,6 +124,64 @@ async function BestAvailable({
   );
 }
 
+async function Trending({
+  leagueKey,
+  gameId,
+  leagueId,
+  filters,
+}: {
+  leagueKey: string;
+  gameId: number;
+  leagueId: number;
+  filters: Extract<BestAvailableFilters, { view: "trending" }>;
+}) {
+  let result: TrendingAvailableResponse;
+  try {
+    result = await getTrendingAvailable(gameId, leagueId, {
+      position: filters.position,
+      sort: filters.sort,
+      excludeOut: true,
+    });
+  } catch (error) {
+    if (error instanceof JavaApiError && error.status === 404) {
+      return (
+        <div className="space-y-4">
+          <Filters leagueKey={leagueKey} filters={filters} />
+          <p className="text-zinc-500">
+            {error.detail ?? "Trending players aren't loaded for this league."}
+          </p>
+        </div>
+      );
+    }
+    return <ApiErrorNotice what="trending players" error={error} />;
+  }
+
+  return (
+    <div className="space-y-4">
+      <Filters leagueKey={leagueKey} filters={filters} />
+      <TrendingSummary result={result} />
+      {result.players.length === 0 ? (
+        <p className="text-zinc-500">
+          No available players match these filters: they need at least{" "}
+          {result.minGames} games and a game since week {result.activeFromWeek},
+          leaving out players who are Out.
+        </p>
+      ) : (
+        <TrendingTable
+          leagueKey={leagueKey}
+          result={result}
+          sort={filters.sort}
+        />
+      )}
+    </div>
+  );
+}
+
+const POINTS_SORT_LABELS: Record<BestAvailableSort, string> = {
+  total: "Total points",
+  per_game: "Per game",
+};
+
 function Filters({
   leagueKey,
   filters,
@@ -115,8 +190,34 @@ function Filters({
   filters: BestAvailableFilters;
 }) {
   const positions = [undefined, ...BEST_AVAILABLE_POSITIONS];
+  const sorts: { href: string; selected: boolean; label: string }[] =
+    filters.view === "trending"
+      ? TRENDING_SORTS.map((sort) => ({
+          href: filtersHref(leagueKey, { ...filters, sort }),
+          selected: filters.sort === sort,
+          label: TRENDING_SORT_LABELS[sort],
+        }))
+      : (["total", "per_game"] as const).map((sort) => ({
+          href: filtersHref(leagueKey, { ...filters, sort }),
+          selected: filters.sort === sort,
+          label: POINTS_SORT_LABELS[sort],
+        }));
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+      <FilterGroup label="View">
+        <FilterLink
+          href={filtersHref(leagueKey, withView(filters, "points"))}
+          selected={filters.view === "points"}
+        >
+          Points
+        </FilterLink>
+        <FilterLink
+          href={filtersHref(leagueKey, withView(filters, "trending"))}
+          selected={filters.view === "trending"}
+        >
+          Trending
+        </FilterLink>
+      </FilterGroup>
       <FilterGroup label="Position">
         {positions.map((position) => (
           <FilterLink
@@ -129,18 +230,11 @@ function Filters({
         ))}
       </FilterGroup>
       <FilterGroup label="Sort by">
-        <FilterLink
-          href={filtersHref(leagueKey, { ...filters, sort: "total" })}
-          selected={filters.sort === "total"}
-        >
-          Total points
-        </FilterLink>
-        <FilterLink
-          href={filtersHref(leagueKey, { ...filters, sort: "per_game" })}
-          selected={filters.sort === "per_game"}
-        >
-          Per game
-        </FilterLink>
+        {sorts.map(({ href, selected, label }) => (
+          <FilterLink key={href} href={href} selected={selected}>
+            {label}
+          </FilterLink>
+        ))}
       </FilterGroup>
     </div>
   );
@@ -214,6 +308,32 @@ function Summary({ result }: { result: BestAvailableResponse }) {
   );
 }
 
+function TrendingSummary({ result }: { result: TrendingAvailableResponse }) {
+  const asOf = new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "America/New_York",
+  }).format(new Date(result.availableAsOf));
+  return (
+    <p className="text-sm text-zinc-500">
+      {result.season} through week {result.latestWeek}, scored with this
+      league&apos;s rules · each player&apos;s last game and last{" "}
+      {result.recentGames} games played, with the change from their season
+      average (weeks they didn&apos;t play are skipped) · at least{" "}
+      {result.minGames} games and a game since week {result.activeFromWeek}
+      {result.outPlayersExcluded && result.outPlayerCount > 0 && (
+        <>
+          {" "}
+          · {result.outPlayerCount}{" "}
+          {result.outPlayerCount === 1 ? "player" : "players"} Out or on IR not
+          shown
+        </>
+      )}{" "}
+      · waiver list from <time dateTime={result.availableAsOf}>{asOf}</time>
+    </p>
+  );
+}
+
 const points = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -226,7 +346,7 @@ function PlayersTable({
 }: {
   leagueKey: string;
   result: BestAvailableResponse;
-  sort: BestAvailableFilters["sort"];
+  sort: BestAvailableSort;
 }) {
   const sortedHeader = "font-semibold text-foreground";
   const recentWeeks =
@@ -292,34 +412,12 @@ function PlayersTable({
                 {index + 1}
               </td>
               <td className="px-3 py-2">
-                <span className="flex items-center gap-2">
-                  {player.headshotUrl ? (
-                    <Image
-                      src={player.headshotUrl}
-                      alt=""
-                      width={28}
-                      height={28}
-                      className="size-7 rounded-full bg-black/5 object-cover dark:bg-white/10"
-                    />
-                  ) : (
-                    <span className="size-7 rounded-full bg-black/5 dark:bg-white/10" />
-                  )}
-                  {/* Older Java API builds don't send gsisId; show the plain name then. */}
-                  {player.gsisId ? (
-                    <Link
-                      href={playerHref(
-                        leagueKey,
-                        player.gsisId,
-                        "best-available",
-                      )}
-                      className="font-medium hover:underline"
-                    >
-                      {player.fullName}
-                    </Link>
-                  ) : (
-                    <span className="font-medium">{player.fullName}</span>
-                  )}
-                </span>
+                <PlayerCell
+                  leagueKey={leagueKey}
+                  gsisId={player.gsisId}
+                  fullName={player.fullName}
+                  headshotUrl={player.headshotUrl}
+                />
               </td>
               <td className="px-3 py-2">{player.position}</td>
               <td className="px-3 py-2">{player.team ?? "—"}</td>
