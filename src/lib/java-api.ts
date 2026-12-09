@@ -98,6 +98,74 @@ export const BEST_AVAILABLE_POSITIONS = ["QB", "RB", "WR", "TE"] as const;
 export type BestAvailablePosition = (typeof BEST_AVAILABLE_POSITIONS)[number];
 export type BestAvailableSort = "total" | "per_game";
 
+/** carries for RBs, targets for WRs and TEs; null for QBs. */
+export type UsageStat = "CARRIES" | "TARGETS";
+
+/**
+ * One player in /v1/player_info/get_trending_available. Averages and trends count only games the
+ * player played. A trend is the recent value minus the full-season per-game average (positive =
+ * trending up): *Trend1 uses the last game played, *Trend3 the last recentGamesPlayed (up to 3).
+ */
+export interface TrendingPlayer {
+  gsisId: string;
+  yahooPlayerId: number;
+  fullName: string;
+  position: string;
+  team: string | null;
+  headshotUrl: string | null;
+  gamesPlayed: number;
+  seasonPointsPerGame: number;
+  seasonCarriesPerGame: number;
+  seasonTargetsPerGame: number;
+  lastGameWeek: number;
+  lastGamePoints: number;
+  lastGameCarries: number;
+  lastGameTargets: number;
+  /** The last recentGamesPlayed games run from this week to lastGameWeek. */
+  recentFromWeek: number;
+  recentGamesPlayed: number;
+  recentPointsPerGame: number;
+  recentCarriesPerGame: number;
+  recentTargetsPerGame: number;
+  pointsTrend1: number;
+  pointsTrend3: number;
+  carriesTrend1: number;
+  carriesTrend3: number;
+  targetsTrend1: number;
+  targetsTrend3: number;
+  usageStat: UsageStat | null;
+  usageTrend1: number | null;
+  usageTrend3: number | null;
+}
+
+/** Response of /v1/player_info/get_trending_available. */
+export interface TrendingAvailableResponse {
+  gameId: number;
+  leagueId: number;
+  season: number;
+  /** Latest regular-season week with any stats (may be in progress). */
+  latestWeek: number;
+  /** Players whose last game was before this week are left out. */
+  activeFromWeek: number;
+  /** Games in the *3 window. */
+  recentGames: number;
+  /** Players with fewer games this season are left out. */
+  minGames: number;
+  availableAsOf: string;
+  outPlayerCount: number;
+  outPlayersExcluded: boolean;
+  unscoredStatIds: number[];
+  players: TrendingPlayer[];
+}
+
+export const TRENDING_SORTS = [
+  "points_3",
+  "points_1",
+  "usage_3",
+  "usage_1",
+] as const;
+export type TrendingSort = (typeof TRENDING_SORTS)[number];
+
 /** One player in /v1/injury_report/get_out_changes. */
 export interface OutStatusChange {
   /** ON: newly Out this week; OFF: Out last report, not Out on this one. */
@@ -336,6 +404,34 @@ export function getBestAvailable(
   if (options.excludeOut) query.set("excludeOut", "true");
   return getJson<BestAvailableResponse>(
     `/v1/player_info/get_best_available?${query}`,
+  );
+}
+
+/** The league's available players trending up over their last game and last 3 games played. */
+export function getTrendingAvailable(
+  gameId: number,
+  leagueId: number,
+  options: {
+    position?: BestAvailablePosition;
+    sort?: TrendingSort;
+    limit?: number;
+    /** Leave out players who are Out or on a reserve list. */
+    excludeOut?: boolean;
+    /** Minimum games played this season (the API defaults to 4). */
+    minGames?: number;
+  } = {},
+): Promise<TrendingAvailableResponse> {
+  const query = new URLSearchParams({
+    gameId: String(gameId),
+    leagueId: String(leagueId),
+  });
+  if (options.position) query.set("position", options.position);
+  if (options.sort) query.set("sort", options.sort);
+  if (options.limit) query.set("limit", String(options.limit));
+  if (options.excludeOut) query.set("excludeOut", "true");
+  if (options.minGames) query.set("minGames", String(options.minGames));
+  return getJson<TrendingAvailableResponse>(
+    `/v1/player_info/get_trending_available?${query}`,
   );
 }
 
