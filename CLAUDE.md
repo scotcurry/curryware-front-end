@@ -43,7 +43,7 @@ podman run --rm -p 3000:3000 --add-host ubuntu-microk8s.curryware.org:98.243.101
   public `/java` ingress route locally. Every endpoint is under `/v1/...`.
 - Pages: `/` lists the leagues of one season: the newest by default, or `?season=YYYY` picked
   from a dropdown (`src/components/season-select.tsx`, the app's only client component;
-  `src/lib/season-filter.ts`). A league has three tabs (`src/components/league-tabs.tsx`;
+  `src/lib/season-filter.ts`). A league has four tabs (`src/components/league-tabs.tsx`;
   each page passes its own `active` tab, so no client hook is needed):
   - `/leagues/[leagueKey]` (Overview): teams and recent transactions.
   - `/leagues/[leagueKey]/best-available`: `/v1/player_info/get_best_available`, with
@@ -63,6 +63,14 @@ podman run --rm -p 3000:3000 --add-host ubuntu-microk8s.curryware.org:98.243.101
   - `/leagues/[leagueKey]/injuries`: `/v1/injury_report/get_out_changes` (players who went onto
     or came off injury-report Out in the last two final report weeks, with waiver availability),
     grouped by week. `?direction=on|off` filters on the page (`src/lib/injury-filters.ts`).
+  - `/leagues/[leagueKey]/draft`: `/v1/draft/get_draft_analysis` (the draft judged by what its
+    picks have scored, refreshed by the Tuesday CronJobs): the league-wide 3 best and 3 worst
+    picks by surplus (value over replacement − what the draft slot returned on average), the
+    teams ranked by total surplus, and one team's picks: `?team=<team key>` from the team
+    links, else the account's own team (`myTeam`, marked "You"), else the top team
+    (`src/lib/draft-analysis.ts`). A "How picks are scored" note explains the columns. The
+    Java API's 404 message (no draft or no weekly points loaded) is shown as an empty state.
+    Draft players are Yahoo ids with no GSIS id, so names don't link to the player page.
   - `/leagues/[leagueKey]/players/[gsisId]` (not a tab): `/v1/player_info/get_player_season`.
     Player names on Best available and Injuries link here (`playerHref` in
     `src/lib/player-season.ts`) with `?from=<tab>`, which highlights that tab and adds a back

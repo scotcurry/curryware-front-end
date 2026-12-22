@@ -222,6 +222,92 @@ export interface OutStatusChangesResponse {
 
 export type OutDirection = "ON" | "OFF";
 
+/** One draft pick in /v1/draft/get_draft_analysis, judged by what its player has scored. */
+export interface DraftPickValue {
+  pick: number;
+  round: number;
+  teamKey: string;
+  teamName: string | null;
+  /** The team of the account that loads the league. */
+  myTeam: boolean;
+  playerId: number;
+  playerName: string | null;
+  position: string | null;
+  nflTeam: string | null;
+  headshotUrl: string | null;
+  /** Auction price; null in a snake draft. */
+  cost: number | null;
+  /** Place among the position's picks: 3 is the third RB taken. */
+  positionDrafted: number;
+  /** Place by points among every player at the position; null when he has no points. */
+  positionFinish: number | null;
+  /** Yahoo-scored fantasy points through `throughWeek`. */
+  points: number;
+  /** Points over the position's replacement level, at least 0. */
+  valueOverReplacement: number;
+  /** What the pick's draft slot returned on average in this draft. */
+  expectedValue: number;
+  /** valueOverReplacement − expectedValue. */
+  surplus: number;
+  /** 1 for the league's biggest surplus. */
+  valueRank: number;
+}
+
+/** One team's draft, added up over its picks. */
+export interface TeamDraftValue {
+  teamKey: string;
+  teamName: string | null;
+  managerNames: string | null;
+  myTeam: boolean;
+  /** 1 for the biggest total surplus. */
+  rank: number;
+  picks: number;
+  totalPoints: number;
+  totalValue: number;
+  totalExpectedValue: number;
+  totalSurplus: number;
+  bestPick: DraftPickValue;
+  worstPick: DraftPickValue;
+}
+
+/** A position's replacement level: the points of its best player who wouldn't have started. */
+export interface ReplacementLevel {
+  position: string;
+  points: number;
+  starters: number;
+}
+
+/** Response of /v1/draft/get_draft_analysis. */
+export interface DraftAnalysisResponse {
+  gameId: number;
+  leagueId: number;
+  leagueName: string | null;
+  season: number | null;
+  draftType: "snake" | "auction";
+  teamCount: number;
+  /** Points are summed over weeks 1..throughWeek. */
+  throughWeek: number;
+  latestLoadedWeek: number;
+  /** ISO 8601 time the latest weekly points were written. */
+  pointsLoadedAt: string | null;
+  /** Null when no team is marked as the loading account's. */
+  myTeamKey: string | null;
+  /** "ln(pick)", or "cost" in an auction. */
+  fitBasis: string;
+  fitIntercept: number;
+  fitSlope: number;
+  fitRSquared: number;
+  replacementLevels: ReplacementLevel[];
+  /** The league's 3 biggest surpluses, best first. */
+  bestPicks: DraftPickValue[];
+  /** The league's 3 smallest surpluses, worst first. */
+  worstPicks: DraftPickValue[];
+  /** Ranked by total surplus. */
+  teams: TeamDraftValue[];
+  /** Every pick, in pick order. */
+  picks: DraftPickValue[];
+}
+
 /**
  * PLAYED: the player has stats for the week. DID_NOT_PLAY: the team played without the player.
  * BYE: the team had no game. NOT_PLAYED_YET: the latest week with stats or later, no game yet.
@@ -463,6 +549,20 @@ export function getOutStatusChanges(
   return getJson<OutStatusChangesResponse>(
     `/v1/injury_report/get_out_changes?${query}`,
   );
+}
+
+/** A league's draft judged by its picks' points: best and worst picks, teams ranked, every pick. */
+export function getDraftAnalysis(
+  gameId: number,
+  leagueId: number,
+  options: { throughWeek?: number } = {},
+): Promise<DraftAnalysisResponse> {
+  const query = new URLSearchParams({
+    gameId: String(gameId),
+    leagueId: String(leagueId),
+  });
+  if (options.throughWeek) query.set("throughWeek", String(options.throughWeek));
+  return getJson<DraftAnalysisResponse>(`/v1/draft/get_draft_analysis?${query}`);
 }
 
 /** One player's regular season in a league, week by week, including injury report status. */
