@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getBestAvailable,
   getLeagues,
+  getDraftAnalysis,
   getOutStatusChanges,
   getPlayerSeason,
   getTeams,
@@ -172,6 +173,23 @@ describe("java-api", () => {
     await getOutStatusChanges(470, 523652, { weeks: 3 });
     url = new URL(requestedUrl());
     expect(url.searchParams.get("weeks")).toBe("3");
+  });
+
+  it("sends the league ids and throughWeek to the draft-analysis endpoint", async () => {
+    respondWith({ picks: [] });
+    await getDraftAnalysis(470, 838859);
+    let url = new URL(requestedUrl());
+    expect(url.pathname).toBe("/v1/draft/get_draft_analysis");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      gameId: "470",
+      leagueId: "838859",
+    });
+
+    fetchMock.mockClear();
+    respondWith({ picks: [] });
+    await getDraftAnalysis(470, 838859, { throughWeek: 10 });
+    url = new URL(requestedUrl());
+    expect(url.searchParams.get("throughWeek")).toBe("10");
   });
 
   it("sends the league ids and GSIS id to the player-season endpoint", async () => {
